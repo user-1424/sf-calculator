@@ -9,28 +9,100 @@ import XCTest
 @testable import Calculator
 
 final class CalculatorTests: XCTestCase {
-
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
-
-    func testExample() throws {
-        // This is an example of a functional test case.
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // Any test you write for XCTest can be annotated as throws and async.
-        // Mark your test throws to produce an unexpected failure when your test encounters an uncaught error.
-        // Mark your test async to allow awaiting for asynchronous code to complete. Check the results with assertions afterwards.
-    }
-
-    func testPerformanceExample() throws {
-        // This is an example of a performance test case.
-        self.measure {
-            // Put the code you want to measure the time of here.
+    
+    func assert1(_ keys: String, _ expectedDisplay: String) {
+        let calculator = Calculator()
+        
+        for key in keys {
+            switch key {
+            case "0"..."9": calculator.digit(key)
+            case ".": calculator.point()
+            case "+", "-", "*", "/": calculator.operation(key)
+            case "±": calculator.toggleSign()
+            case "%": calculator.percent()
+            case "=": calculator.equals()
+            case "c": calculator.clear()
+            default: fatalError()
+            }
         }
+        let display = calculator.display
+        if display != expectedDisplay {
+            XCTFail("\"\(keys)\" should display \"\(expectedDisplay)\", but displays \"\(display)\".")
+        }
+    }
+
+    func test() {
+        
+        assert1("", "0")
+        
+        assert1("123", "123")
+        assert1("0", "0") // один ноль можно вводить — это нужно для различения случаев -5 (повтор не работает) и 0-5 (повтор работает)
+        assert1("01", "1") // лидирующий ноль убирается при вводе цифры
+        assert1("10%1", "1") // цифра после процента сбрасывает всё
+        assert1("10%=1", "1") // цифра после результата процента сбрасывает всё
+        assert1("1+2=5", "5") // цифра после результата операции сбрасывает всё
+        
+        assert1("5..3.", "5.3") // точка может быть поставлена только один раз
+        assert1(".", "0.") // ноль вставляется перед точкой
+        assert1("-.", "-0.") // ноль вставляется между минусом и точкой
+        assert1("10%.", "0.") // точка после процента сбрасывает всё
+        assert1("1+2=.", "0.") // точка после результата сбрасывает всё
+
+        assert1("123+", "123+") // выбранная операция выводится в конце
+        assert1("-", "-") // минус в начале означает унарный минус
+        assert1("+", "0+") // другие операции в начале вставляют ноль
+        assert1("--", "-") // минус после унарного минуса игнорируется
+        assert1("-+", "0+") // другие операции убирают унарный минус
+        assert1("7.+", "7+") // операция убирает точку в конце
+        assert1("-0.+", "0+") // минус ноль превращается в ноль
+        assert1("-0.00+", "0+") // нулевое значение превращается в ноль
+        assert1("5+*", "5*") // операцию можно поменять…
+        assert1("5*-", "-") // …при этом минус после * или / означает унарный минус…
+        assert1("5*--", "-") // …при этом повторы игнорируются
+        assert1("5*-+", "5+") // операцию можно поменять даже после унарного минуса
+        assert1("1+2*", "3*") // ввод второй операции выполняет первую операцию
+        
+        assert1("5±", "-5")
+        assert1("-±", "-") // изменение знака не действует на унарный минус…
+        assert1("0/0=±", "nan") // …на NaN…
+        assert1("0.0±", "0.0") // …и на числа с одними нулями и точкой…
+        assert1("1/0=±", "-inf") // …но действует на бесконечность
+        assert1("5+±", "-5") // изменение знака отменяет операцию…
+        assert1("5*-±", "-5") // …даже после унарного минуса
+        assert1("10%±", "-10%")
+        
+        assert1("10%", "10%")
+        assert1("%", "0%") // процент в начале вставляет ноль
+        assert1("10.%", "10%") // процент убирает точку в конце
+        assert1("-0.00%", "0%") // нулевое значение превращается в ноль
+        assert1("10+%", "10%") // процент отменяет операцию…
+        assert1("10*-%", "10%") // …даже после унарного минуса
+        
+        assert1("1.=", "1.")
+        assert1("1+2=", "3")
+        assert1("5+=", "5+") // вычисление не отменяет операцию…
+        assert1("5*-=", "-") // …даже после унарного минуса
+        assert1("1+2==", "5") // повторение последней операции с последним аргументом
+        assert1("-2==", "-2") // унарный минус — не бинарная операция…
+        assert1("0-2==", "-4") // …поэтому для повторения необходимо явно ввести 0
+        assert1("1+2=+=", "3+") // операция выключает функцию повторения
+        assert1("1+2=±=", "-3") // изменение знака выключает функцию повторения
+        assert1("1+2=%==", "0.03") // процент выключает функцию повторения
+        assert1("1234512345123451+0=", "1234512345123451")
+        assert1("12345123451234512+0=", "1.234512345123451e16")
+        assert1("0.0001234512345123451+0=", "0.0001234512345123451")
+        assert1("0.00001234512345123451+0=", "1.234512345123451e-5")
+        assert1("30+20=", "50")
+        assert1("30%+20=", "20.3")
+        assert1("30+20%=", "36") // специальная функция процента: 20% считаются от 30
+        assert1("30%+20%=", "0.5")
+        assert1("30*20=", "600")
+        assert1("30%*20=", "6")
+        assert1("30*20%=", "6")
+        assert1("30%*20%=", "0.06")
+        
+        assert1("123c", "0")
+        
     }
 
 }
